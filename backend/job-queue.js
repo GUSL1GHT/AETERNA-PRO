@@ -108,7 +108,7 @@ const createJobQueue = ({ log = console } = {}) => {
           published = await buildPublication({ job, raw: transcript.transcription, formatted, formatError, metadata: transcript.metadata, fallbackTitle: transcript.suggestedTitle, platform: transcript.platform, model: transcript.model, read });
           const done = {
             ...job, status: 'hecho', attempts: job.attempts + attempt + 1, updatedAt: new Date().toISOString(), error: null,
-            result: { path: published.path, url: ctx.store.htmlUrl(published.path), title: published.title, topic: published.topic, review: published.review }
+            result: { path: published.path, url: ctx.store.htmlUrl(published.path), title: published.title, topic: published.topic, review: published.review, ...(transcript.metadata?.creatorUrl ? { creatorUrl: transcript.metadata.creatorUrl } : {}) }
           };
           return [...published.files, { path: jobPath(job.id), content: serialize(done) }];
         }, `AETERNA: añadir vídeo ${job.id}`);

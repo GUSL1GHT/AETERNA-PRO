@@ -14,6 +14,7 @@ const { registerDriveRoutes } = require('./drive-integration');
 const { createGithubStore } = require('./github-store');
 const { QUEUE_DIR, JOB_ID_RE, jobPath, serialize, newJob, createJobQueue } = require('./job-queue');
 const { TOPICS, TOPIC_HINTS } = require('./library-format');
+const { videoIdFromUrl, buildProfile, rankCandidates } = require('./suggestions');
 
 const app = express();
 const upload = multer({ dest: 'uploads/' });
@@ -1268,6 +1269,94 @@ app.post('/api/jobs/:id/retry', requireGeminiSession, async (req, res) => {
       return res.json({ success: true, job: jobQueue.overlay(retry) });
     }
     res.json({ success: true, job: jobQueue.overlay(job) });
+  } catch (error) {
+    sendJobError(res, error);
+  }
+});
+
+// Vídeos sugeridos del canal del creador. Sin Gemini: solo se leen títulos y descripciones con
+// yt-dlp y se comparan con la biblioteca (rankCandidates). Nada se transcribe sin que el usuario pulse «Añadir».
+const SUGGESTIONS_TTL_MS = 30 * 60 * 1000;
+const suggestionsCache = new Map();
+
+const channelListUrls = (creatorUrl) => {
+  const url = new URL(creatorUrl);
+  if (/(^|\.)youtube\.com$/i.test(url.hostname)) {
+    const base = `${url.origin}${url.pathname.replace(/\/(videos|shorts|streams|featured)?\/?$/i, '')}`;
+    return [`${base}/videos`, `${base}/shorts`];
+  }
+  return [creatorUrl];
+};
+
+const fetchCreatorVideos = async (creatorUrl, limit = 25) => {
+  await extractorReady;
+  const lists = await Promise.all(channelListUrls(creatorUrl).map(async (listUrl) => {
+    try {
+      const call = extractor(listUrl, { dumpSingleJson: true, flatPlaylist: true, playlistEnd: limit, noWarnings: true, jsRuntimes: `node:${process.execPath}`, remoteComponents: 'ejs:github' });
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 45000));
+      const info = await Promise.race([call, timeout]);
+      const data = typeof info === 'string' ? JSON.parse(info) : info;
+      return (data?.entries || []).map(entry => ({
+        url: cleanText(entry?.url || entry?.webpage_url),
+        title: cleanText(entry?.title).slice(0, 500),
+        description: cleanText(entry?.description).slice(0, 1500)
+      })).filter(entry => /^https:\/\//.test(entry.url));
+    } catch (error) {
+      console.warn('No se pudo leer el canal:', String(error?.message || error).slice(0, 200));
+      return null;
+    }
+  }));
+  if (lists.every(list => list === null)) throw new UserFacingError(502, 'No se ha podido leer el canal del creador ahora mismo. Prueba más tarde.');
+  return lists.flat().filter(Boolean);
+};
+
+// Lo que ya sabe la biblioteca: títulos de los índices, vídeos de la cola e intereses.json (opcional).
+const libraryProfile = async (store) => {
+  const titles = [];
+  await Promise.all(TOPICS.map(async (topic) => {
+    try {
+      const index = await store.getFile(`${topic}/Índice.md`);
+      for (const match of String(index?.content || '').matchAll(/^\|[^|]*\|\s*\[([^\]]+)\]\(/gm)) titles.push(match[1]);
+    } catch (_) { /* Un índice que no se puede leer no impide sugerir. */ }
+  }));
+  const knownIds = [];
+  try {
+    const names = (await store.listDir(QUEUE_DIR)).filter(item => item.type === 'file').map(item => item.name.replace(/\.json$/, '')).filter(id => JOB_ID_RE.test(id));
+    await Promise.all(names.slice(-200).map(async (id) => {
+      try { knownIds.push(videoIdFromUrl(JSON.parse((await store.getFile(jobPath(id)))?.content || '{}').url)); } catch (_) { /* Se ignora. */ }
+    }));
+  } catch (_) { /* Sin cola todavía. */ }
+  let interests = {};
+  try { interests = JSON.parse((await store.getFile('intereses.json'))?.content || '{}') || {}; } catch (_) { interests = {}; }
+  for (const url of Array.isArray(interests.videos) ? interests.videos : []) knownIds.push(videoIdFromUrl(url));
+  return buildProfile({ titles, knownIds, interests });
+};
+
+app.get('/api/jobs/:id/suggestions', requireGeminiSession, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const id = cleanText(req.params.id);
+    if (!JOB_ID_RE.test(id)) throw new UserFacingError(400, 'Identificador de trabajo no válido.');
+    const ctx = await jobContextFromRequest(req, res);
+    const cacheKey = `${ctx.key}:${id}`;
+    const cached = suggestionsCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < SUGGESTIONS_TTL_MS && req.query.refresh !== '1') return res.json({ success: true, ...cached.data });
+    const file = await ctx.store.getFile(jobPath(id));
+    if (!file) throw new UserFacingError(404, 'Ese trabajo no está en la cola.');
+    const job = JSON.parse(file.content);
+    if (job.status !== 'hecho') throw new UserFacingError(409, 'Las sugerencias aparecen cuando el vídeo está terminado.');
+    const creatorUrl = job.result?.creatorUrl || (await fetchVideoMetadata(job.url))?.creatorUrl;
+    if (!creatorUrl || !/^https:\/\//.test(creatorUrl)) throw new UserFacingError(404, 'No se ha encontrado el canal del creador de este vídeo.');
+    const [candidates, profile] = await Promise.all([fetchCreatorVideos(creatorUrl), libraryProfile(ctx.store)]);
+    const ranked = rankCandidates(candidates, profile, job.url);
+    const data = {
+      creatorUrl,
+      suggestions: ranked.filter(item => item.category === 'relacionado').slice(0, 10),
+      counts: { relacionado: ranked.filter(i => i.category === 'relacionado').length, tienes: ranked.filter(i => i.category === 'tienes').length, fuera: ranked.filter(i => i.category === 'fuera').length }
+    };
+    suggestionsCache.set(cacheKey, { at: Date.now(), data });
+    if (suggestionsCache.size > 200) suggestionsCache.delete(suggestionsCache.keys().next().value);
+    res.json({ success: true, ...data });
   } catch (error) {
     sendJobError(res, error);
   }

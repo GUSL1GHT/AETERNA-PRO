@@ -587,7 +587,7 @@ const { useEffect, useRef, useState } = React;
                                         <h2 className="text-sm font-semibold text-slate-100">Cola en segundo plano</h2>
                                         <button type="button" onClick={() => setQueueRefresh(value => value + 1)} className="text-xs text-cyan-300 hover:underline">Actualizar</button>
                                     </div>
-                                    <QueuePanel backendUrl={BACKEND_URL} geminiSession={geminiSession} githubSession={githubSession} repository={githubRepository} refreshKey={queueRefresh} onSessionRenewed={(response) => adoptGithubSession(response, githubSession)} />
+                                    <QueuePanel backendUrl={BACKEND_URL} geminiSession={geminiSession} githubSession={githubSession} repository={githubRepository} refreshKey={queueRefresh} onSessionRenewed={(response) => adoptGithubSession(response, githubSession)} onAdd={(url) => enqueueUrl(url)} />
                                 </div>}
                                 <div className={driveConnected ? "rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-xs shrink-0" : "flex flex-col items-center gap-1 text-xs shrink-0"}>
                                     {driveConnected ? <>
