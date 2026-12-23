@@ -1,6 +1,6 @@
 # Estado actual de AETERNA-PRO
 
-- Fecha: 2026-11-15.
+- Fecha: 2026-12-22.
 - Última IA: Claude Code (sesión de evolución de AETERNA-PRO).
 
 ## Hecho hoy
@@ -25,11 +25,19 @@
 - Causa real de «Para revisar» (anotada por la propia app): Render instala `@google/genai` 3.x, que usa la API v1 sin modo JSON. Corregido fijando `v1beta` (comprobado con la 3.3.0). El service worker pide los archivos con no-cache para no servir la versión anterior.
 - Retirada «Crear guía paso a paso» (botón y `/api/create-guide`) a petición del usuario.
 - Botón «Quitar» en los vídeos terminados (`POST /api/jobs/:id/remove`, borra solo `cola/<id>.json`) y estado «Revisado» automático cuando el archivo para revisión ya no está en `transcripts/`. Primer vídeo real bien ordenado confirmado por el usuario (Skills y Claude Code).
-- Pendiente (propuesta 4): sugerir vídeos relacionados del canal del creador, sin transcribir nada sin permiso.
+- Sugerencias del canal del creador («Ver relacionados» + «Añadir», sin Gemini): 682e54d, publicado el 23/12. Botón y lista comprobados en la interfaz con datos simulados.
+
+## Separación por categorías (publicada el 23/12)
+
+- Las 8 carpetas de trabajo no cambian. Dinero y salud van a la carpeta raíz `Finanzas y salud/` (solo contenido público). Todo lo demás va a `Otros temas/<subtema>/`, con su `Índice.md`, un `Otros temas/Índice.md` general y una fila en el README. Subtemas en lista cerrada (`OTHER_TOPICS` en `library-format.js`); lo desconocido o dudoso va a `Sin clasificar`, nunca a una carpeta de trabajo.
+- Gemini decide con la transcripción completa; el tema queda en Notas (`Tema:`) y, en Juegos, también el juego (Notas y columna del índice).
+- `transcripts/` queda solo para trabajo con texto incompleto o cuando Gemini no pudo ordenar el texto. Lo de Finanzas y salud u Otros temas con texto incompleto va a su carpeta con aviso y el original.
+- Comprobado: 28 pruebas del backend y 9 del lector; publicación simulada sobre una copia de la biblioteca real; duplicados en subcarpetas; app en tamaño móvil con respuestas simuladas. **Sin comprobar**: el acierto de Gemini real al clasificar (no hay clave local); se verá con los primeros vídeos tras publicar.
 
 ## Publicación
 
 - Con autorización del usuario, `4ef2905`, `3cec077`, `81fd405` y `a8e8ccc` se subieron a `beta-v1.1-url-whisper` (despliegue) y a `codex/visual-text-extraction` el 15/11/2026.
+- 23/12/2026: con autorización del usuario se publicaron en las mismas ramas las sugerencias del canal (682e54d), la separación por categorías y el arreglo de los enlaces con «＠».
 
 ## Siguiente paso
 

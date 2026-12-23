@@ -42,13 +42,15 @@ const buildPublication = async ({ job, raw, formatted, formatError = null, metad
   const body = [formatted?.narration, ...(formatted?.onScreen || [])].join('\n');
   const allText = [formatted?.title, formatted?.summary, ...(formatted?.ideas || []), body].join('\n');
   const check = formatted ? lib.verifyCleanText(raw, allText, body) : { ok: false, missing: [], warnings: [], ratio: 0 };
-  const topic = lib.TOPICS.includes(formatted?.topic) ? formatted.topic : null;
-  const review = !check.ok || !topic;
+  const topic = formatted ? lib.resolveTopic(formatted.topic) : null;
+  // transcripts/ es la bandeja de revisión de las fuentes de trabajo. Lo demás va siempre a su
+  // carpeta: si el texto está incompleto se avisa en Notas y se conserva el original debajo.
+  const review = !topic || (topic.work && !check.ok);
+  const game = topic?.other && topic.name === lib.GAMES ? (formatted.game || 'Sin identificar') : null;
 
   const extraNotes = [`Procesado por AETERNA en segundo plano con ${model || 'Gemini'}.`];
   if (check.warnings.length) extraNotes.push(`Rótulos en mayúsculas no encontrados en el texto limpio: ${check.warnings.slice(0, 15).join(', ')}.`);
   if (!formatted) extraNotes.push(`Gemini no pudo ordenar el texto${formatError ? ` (${formatError})` : ''}; se guarda el original para revisión.`);
-  else if (!topic) extraNotes.push('Tema dudoso: revisar y mover a su carpeta.');
   if (formatted && !check.ok) {
     extraNotes.push(check.missing.length
       ? `El texto limpio no conserva estas fichas del original: ${check.missing.slice(0, 20).join(', ')}. Revisar con el texto original de abajo.`
@@ -59,24 +61,28 @@ const buildPublication = async ({ job, raw, formatted, formatError = null, metad
     title, date, platform, url: job.url,
     summary: formatted?.summary, ideas: formatted?.ideas, narration: formatted?.narration,
     onScreen: formatted?.onScreen, tags: formatted?.tags, quality: formatted?.quality,
-    doubtfulTerms: formatted?.doubtfulTerms, extraNotes,
+    doubtfulTerms: formatted?.doubtfulTerms, extraNotes, topic: topic?.label, game,
     creatorDescription: metadata?.description, creator: metadata?.creator, creatorUrl: metadata?.creatorUrl,
-    originalText: review ? lib.stripMarks(raw).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n') : null
+    originalText: !check.ok ? lib.stripMarks(raw).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n') : null
   });
 
-  const folder = review ? `transcripts/${day.year}/${day.month}` : topic;
+  const folder = review ? `transcripts/${day.year}/${day.month}` : topic.folder;
   const target = await uniquePath(read, folder, `${day.iso} · ${title}`);
   const files = [{ path: target.path, content: markdown }];
 
   if (!review) {
-    const indexPath = `${topic}/Índice.md`;
+    const indexPath = `${topic.folder}/Índice.md`;
     const index = await read(indexPath);
-    files.push({ path: indexPath, content: lib.insertIndexRow(index?.content || `# ${topic}\n\n0 vídeos, del más reciente al más antiguo.\n`, { date, title, fileName: target.name, platform }) });
+    files.push({ path: indexPath, content: lib.insertIndexRow(index?.content || `# ${topic.name}\n\n0 vídeos, del más reciente al más antiguo.\n`, { date, title, fileName: target.name, platform, game }) });
     const readme = await read('README.md');
-    const bumped = lib.bumpReadmeCounts(readme?.content, topic);
+    const bumped = topic.work ? lib.bumpReadmeCounts(readme?.content, topic.name) : lib.bumpReadmeExtra(readme?.content, topic.other ? lib.OTHER_ROOT : topic.name);
     if (bumped) files.push({ path: 'README.md', content: bumped });
+    if (topic.other) {
+      const otherPath = `${lib.OTHER_ROOT}/Índice.md`;
+      files.push({ path: otherPath, content: lib.bumpOtherIndex((await read(otherPath))?.content, topic.name) });
+    }
   }
-  return { files, path: target.path, title, topic: review ? null : topic, review, missing: check.missing };
+  return { files, path: target.path, title, topic: review ? null : topic.label, review, missing: check.missing };
 };
 
 const createJobQueue = ({ log = console } = {}) => {

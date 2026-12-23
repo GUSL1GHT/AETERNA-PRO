@@ -1,4 +1,5 @@
-// Formato legible de la biblioteca AETERNA-TRANSCRIPTS: una carpeta por tema,
+// Formato legible de la biblioteca AETERNA-TRANSCRIPTS: una carpeta por tema de trabajo,
+// «Finanzas y salud/» y «Otros temas/<subtema>/» para el resto,
 // un archivo «AAAA-MM-DD · Título.md» por vídeo y una fila en el Índice.md del tema.
 
 const TOPICS = [
@@ -23,10 +24,46 @@ const TOPIC_HINTS = {
   'Windows y seguridad': 'optimizar Windows y proteger cuentas'
 };
 
+// Dinero y salud: carpeta raíz propia, aparte del trabajo y de «Otros temas».
+const PERSONAL = 'Finanzas y salud';
+const PERSONAL_HINT = 'ahorro, impuestos, inversión, nóminas, empleo, trámites, salud, alimentación y ejercicio';
+
+// El resto de lo que no es de trabajo va en «Otros temas/<subtema>/». Lista cerrada a propósito: así Gemini
+// no puede crear una carpeta por vídeo. Para añadir un subtema basta con una línea aquí.
+const OTHER_ROOT = 'Otros temas';
+const UNSORTED = 'Sin clasificar';
+const GAMES = 'Juegos';
+const OTHER_TOPICS = {
+  [GAMES]: 'videojuegos: guías, trucos, builds, noticias, lanzamientos y consolas',
+  'Cine, series y libros': 'películas, series, anime, libros y cómics',
+  'Música y audio': 'canciones, artistas, instrumentos y equipos de sonido',
+  'Tecnología y compras': 'móviles, gadgets, componentes, ofertas y análisis de productos que no son de IA ni de programación',
+  'Hogar y domótica': 'casa inteligente, Home Assistant, bricolaje, limpieza y decoración',
+  'Impresión 3D': 'impresoras, piezas, materiales y laminado',
+  'Deportes': 'competiciones, equipos, partidos y deportistas',
+  'Cocina': 'recetas y restaurantes',
+  'Viajes y ocio': 'destinos, planes y actividades',
+  'Ciencia y curiosidades': 'divulgación, historia, naturaleza y curiosidades',
+  [UNSORTED]: 'no se entiende de qué trata o no encaja en ninguno de los anteriores'
+};
+
 const MIN_WORD_RATIO = 0.45;
 
 const clean = (value) => String(value ?? '').replace(/\r\n?/g, '\n').trim();
 const oneLine = (value) => clean(value).replace(/\s+/g, ' ');
+
+const topicKey = (value) => oneLine(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); // Gemini a veces añade comillas o un punto
+
+// Carpeta que corresponde al tema que propone Gemini. Un nombre desconocido nunca acaba en una carpeta de trabajo.
+const resolveTopic = (value) => {
+  const wanted = topicKey(value).replace(/^otros temas[^\p{L}\p{N}]+/u, '');
+  const work = TOPICS.find(topic => topicKey(topic) === wanted);
+  if (work) return { name: work, folder: work, label: work, work: true };
+  if (topicKey(PERSONAL) === wanted) return { name: PERSONAL, folder: PERSONAL, label: PERSONAL, work: false };
+  const name = Object.keys(OTHER_TOPICS).find(topic => topicKey(topic) === wanted) || UNSORTED;
+  return { name, folder: `${OTHER_ROOT}/${name}`, label: `${OTHER_ROOT} / ${name}`, work: false, other: true };
+};
 
 // Fecha y hora en Madrid, que es la de la biblioteca.
 const madridDate = (date = new Date()) => {
@@ -116,6 +153,8 @@ const buildLibraryMarkdown = (entry) => {
   const notes = [
     `- Etiquetas: ${(Array.isArray(entry.tags) && entry.tags.length ? entry.tags.map(oneLine).filter(Boolean) : ['aeterna']).join(', ')}`,
     `- Calidad de la transcripción automática: ${oneLine(entry.quality) || 'media'}`,
+    ...(entry.topic ? [`- Tema: ${oneLine(entry.topic)}`] : []),
+    ...(entry.game ? [`- Juego: ${oneLine(entry.game)}`] : []),
     ...(entry.extraNotes || []).map(note => `- ${oneLine(note)}`)
   ];
   const doubtfulText = doubtful.length
@@ -151,13 +190,14 @@ ${entry.originalText ? `\n## Texto original\n\n${clean(entry.originalText)}\n` :
 const escapeCell = (value) => oneLine(value).replace(/\|/g, '\\|');
 
 // Añade la fila arriba de la tabla (del más reciente al más antiguo) y actualiza el contador.
-const insertIndexRow = (indexText, { date, title, fileName, platform }) => {
+// Con «game», la fila lleva además la columna Juego.
+const insertIndexRow = (indexText, { date, title, fileName, platform, game }) => {
   const display = madridDate(date).display;
-  const row = `| ${display} | [${escapeCell(title)}](${encodeLink(fileName)}) | ${escapeCell(platform) || 'Web'} |`;
+  const row = `| ${display} |${game ? ` ${escapeCell(game)} |` : ''} [${escapeCell(title)}](${encodeLink(fileName)}) | ${escapeCell(platform) || 'Web'} |`;
   const lines = clean(indexText).split('\n');
   const separator = lines.findIndex(line => /^\|\s*-{3,}/.test(line));
   if (separator === -1) {
-    lines.push('', '| Fecha | Vídeo | Plataforma |', '| --- | --- | --- |', row);
+    lines.push('', ...(game ? ['| Fecha | Juego | Vídeo | Plataforma |', '| --- | --- | --- | --- |'] : ['| Fecha | Vídeo | Plataforma |', '| --- | --- | --- |']), row);
   } else {
     lines.splice(separator + 1, 0, row);
   }
@@ -180,7 +220,35 @@ const bumpReadmeCounts = (readme, topic) => {
   return changed === readme ? null : changed;
 };
 
+// Índice general de «Otros temas»: una fila por subtema con su número de vídeos.
+const bumpOtherIndex = (indexText, name) => {
+  const text = clean(indexText) || `# ${OTHER_ROOT}\n\nFuentes que no son de Claude, IA, programación, Windows ni proyectos, separadas por tema.\n\n| Tema | Vídeos |\n| --- | --- |`;
+  const start = `| [${name}](`;
+  const lines = text.split('\n');
+  const at = lines.findIndex(line => line.startsWith(start));
+  if (at === -1) lines.push(`${start}${encodeLink(name)}/${encodeLink('Índice.md')}) | 1 |`);
+  else lines[at] = lines[at].replace(/\|\s*(\d+)\s*\|\s*$/, (_, n) => `| ${Number(n) + 1} |`);
+  return `${lines.join('\n')}\n`;
+};
+
+const README_TEXT = {
+  [PERSONAL]: 'Ahorro, impuestos, inversión, nóminas y salud. Contenido público de terceros, sin datos personales.',
+  [OTHER_ROOT]: 'Juegos y otros temas ajenos al trabajo, separados por carpetas.'
+};
+
+// Suma el vídeo a la fila de una carpeta que no es de trabajo; la primera vez la crea al final de la tabla de temas.
+const bumpReadmeExtra = (readme, root) => {
+  if (!readme) return null;
+  if (readme.includes(`| [${root}](`)) return bumpReadmeCounts(readme, root);
+  const lines = readme.split('\n');
+  let last = lines.findIndex(line => /^\| Tema \| Vídeos \|/.test(line));
+  if (last === -1) return null;
+  while (lines[last + 1]?.startsWith('|')) last++;
+  lines.splice(last + 1, 0, `| [${root}](${encodeLink(root)}/${encodeLink('Índice.md')}) | 0 | ${README_TEXT[root]} |`);
+  return bumpReadmeCounts(lines.join('\n'), root);
+};
+
 module.exports = {
-  TOPICS, TOPIC_HINTS, MIN_WORD_RATIO, madridDate, stripMarks, extractTokens, verifyCleanText,
+  TOPICS, TOPIC_HINTS, PERSONAL, PERSONAL_HINT, OTHER_ROOT, OTHER_TOPICS, GAMES, resolveTopic, bumpOtherIndex, bumpReadmeExtra, MIN_WORD_RATIO, madridDate, stripMarks, extractTokens, verifyCleanText,
   safeTitle, encodeLink, buildLibraryMarkdown, insertIndexRow, bumpReadmeCounts
 };

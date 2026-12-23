@@ -170,7 +170,7 @@ export default function QueuePanel({ backendUrl, geminiSession, githubSession, r
                                 <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${status.className}`}>{status.label}</span>
                             </div>
                             {row.note && row.status === 'procesando' && <p className="mt-1 text-[11px] text-cyan-300">{row.note}</p>}
-                            {row.status === 'revisar' && <p className="mt-1 text-[11px] text-amber-300">Guardado en transcripts/ para que lo revises: tema dudoso o texto incompleto.</p>}
+                            {row.status === 'revisar' && <p className="mt-1 text-[11px] text-amber-300">Guardado en transcripts/ para que lo revises: el texto puede estar incompleto.</p>}
                             {row.status === 'revisado' && <p className="mt-1 text-[11px] text-slate-400">Ya se movió de transcripts/ a su tema. Puedes quitarlo de la lista.</p>}
                             {row.error && <p className="mt-1 text-[11px] text-red-300 break-words">{row.error}</p>}
                             <div className="mt-1.5 flex flex-wrap gap-3 text-xs">

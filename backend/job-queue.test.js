@@ -60,10 +60,58 @@ test('si el texto limpio pierde datos, va a transcripts/ para revisión con el o
   assert.strictEqual(store.files.get('Skills y Claude Code/Índice.md'), INDEX);
 });
 
-test('tema dudoso va a transcripts/', async () => {
+const README = 'organizada por temas: 73 vídeos.\n\n| Tema | Vídeos | Contenido |\n| --- | --- | --- |\n| [Skills y Claude Code](Skills%20y%20Claude%20Code/%C3%8Dndice.md) | 73 | Texto |\n\n## Guías\n';
+const GAME_RAW = '[00:01] En Elden Ring este escudo aguanta 3 golpes del jefe y la IA de los enemigos no reacciona. Así lo consigues al principio de la partida.';
+const GAME = { ...GOOD, title: 'El mejor escudo inicial', topic: 'Juegos', game: 'Elden Ring', summary: 'Dónde conseguir un escudo.', ideas: [], narration: GAME_RAW.slice(8) };
+const publish = (store, raw, formatted) => run(store, { transcribe: async () => ({ transcription: raw, platform: 'TikTok' }), format: async () => formatted });
+
+test('un juego va a Otros temas/Juegos con su juego, sus índices y el README, sin tocar los temas de trabajo', async () => {
+  const store = memoryStore({ 'Skills y Claude Code/Índice.md': INDEX, 'README.md': README });
+  const job = await publish(store, GAME_RAW, GAME);
+  assert.strictEqual(job.result.path, 'Otros temas/Juegos/2026-11-15 · El mejor escudo inicial.md');
+  assert.strictEqual(job.result.topic, 'Otros temas / Juegos');
+  assert.strictEqual(job.result.review, false);
+  assert.match(store.files.get(job.result.path), /- Tema: Otros temas \/ Juegos\n- Juego: Elden Ring\n/);
+  assert.match(store.files.get('Otros temas/Juegos/Índice.md'), /1 vídeo, [^]*\| Fecha \| Juego \| Vídeo \| Plataforma \|\n\| --- \| --- \| --- \| --- \|\n\| 15\/11\/2026 \| Elden Ring \| \[El mejor/);
+  assert.ok(store.files.get('Otros temas/Índice.md').includes('| [Juegos](Juegos/%C3%8Dndice.md) | 1 |'));
+  assert.ok(store.files.get('README.md').includes('74 vídeos'));
+  assert.ok(store.files.get('README.md').includes('| 73 | Texto |\n| [Otros temas](Otros%20temas/%C3%8Dndice.md) | 1 |'));
+  assert.strictEqual(store.files.get('Skills y Claude Code/Índice.md'), INDEX);
+
+  // El segundo reutiliza carpeta, índices y fila del README.
+  await publish(store, GAME_RAW, { ...GAME, title: 'Otro escudo', game: '' });
+  assert.match(store.files.get('Otros temas/Juegos/Índice.md'), /2 vídeos, [^]*\| Sin identificar \| \[Otro escudo/);
+  assert.ok(store.files.get('Otros temas/Índice.md').includes('| [Juegos](Juegos/%C3%8Dndice.md) | 2 |'));
+  assert.ok(store.files.get('README.md').includes('75 vídeos') && store.files.get('README.md').includes('| 2 | Juegos y otros'));
+});
+
+test('finanzas y salud: carpeta raíz propia con índice y fila en el README, fuera de Otros temas', async () => {
+  const raw = '[00:01] Para pagar menos en la renta revisa las 3 deducciones de tu nómina antes de abril y guarda cada justificante.';
+  const store = memoryStore({ 'README.md': README });
+  const entry = { ...GOOD, title: 'Deducciones de la renta', topic: 'Finanzas y salud', ideas: [], narration: raw.slice(8) };
+  const job = await publish(store, raw, entry);
+  assert.strictEqual(job.result.path, 'Finanzas y salud/2026-11-15 · Deducciones de la renta.md');
+  assert.ok(store.files.get('README.md').includes('| [Finanzas y salud](Finanzas%20y%20salud/%C3%8Dndice.md) | 1 |'));
+  assert.ok(!store.files.has('Otros temas/Índice.md'));
+  await publish(store, GAME_RAW, GAME);
+  assert.ok(store.files.get('README.md').includes('| [Otros temas](Otros%20temas/%C3%8Dndice.md) | 1 |') && store.files.get('README.md').includes('75 vídeos'));
+  const incomplete = await publish(memoryStore(), raw, { ...entry, narration: 'Deducciones.' });
+  assert.ok(incomplete.result.path.startsWith('Finanzas y salud/') && !incomplete.result.review);
+});
+
+test('dudoso, vacío o inventado va a Otros temas/Sin clasificar, nunca a una carpeta de trabajo', async () => {
+  for (const topic of ['dudoso', '', 'Programación con gatos']) {
+    const job = await publish(memoryStore(), RAW, { ...GOOD, topic });
+    assert.ok(job.result.path.startsWith('Otros temas/Sin clasificar/'), topic);
+  }
+});
+
+test('otros temas con texto incompleto: va a su carpeta, con aviso y el original, no a la bandeja de trabajo', async () => {
   const store = memoryStore();
-  const job = await run(store, { transcribe: async () => ({ transcription: RAW, platform: 'TikTok' }), format: async () => ({ ...GOOD, topic: 'dudoso' }) });
-  assert.ok(job.result.review && job.result.path.startsWith('transcripts/'));
+  const job = await publish(store, GAME_RAW, { ...GAME, narration: 'Un escudo.' });
+  assert.ok(job.result.path.startsWith('Otros temas/Juegos/') && !job.result.review);
+  const md = store.files.get(job.result.path);
+  assert.ok(md.includes('## Texto original') && /no conserva estas fichas|demasiado corto/.test(md));
 });
 
 test('reintenta errores temporales de Gemini y luego termina', async () => {

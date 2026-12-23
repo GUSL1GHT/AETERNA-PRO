@@ -51,6 +51,16 @@ test('índice: fila arriba, enlace codificado y contador', () => {
   assert.strictEqual(lines[sep + 1], "| 15/11/2026 | [Las 15 'skills'](2026-11-15%20%C2%B7%20Las%2015%20%27skills%27.md) | TikTok |");
 });
 
+test('tema: tolera mayúsculas, acentos y el prefijo; lo desconocido no es trabajo', () => {
+  assert.strictEqual(f.resolveTopic('ingenieria INVERSA').folder, 'Ingeniería inversa');
+  assert.strictEqual(f.resolveTopic('Otros temas / juegos').folder, 'Otros temas/Juegos');
+  assert.strictEqual(f.resolveTopic('Cine, series y libros').folder, 'Otros temas/Cine, series y libros');
+  for (const value of ['«Juegos»', 'Juegos.', 'Otros temas: Juegos', '«Otros temas» / «Juegos»']) assert.strictEqual(f.resolveTopic(value).folder, 'Otros temas/Juegos', value);
+  assert.strictEqual(f.resolveTopic('«Windows y seguridad»').folder, 'Windows y seguridad');
+  assert.strictEqual(f.resolveTopic(undefined).folder, 'Otros temas/Sin clasificar');
+  assert.ok(f.TOPICS.every(topic => f.resolveTopic(topic).work) && !f.resolveTopic('finanzas y salud').work);
+});
+
 test('README: suma uno al total y al tema', () => {
   const readme = 'organizada por temas: 73 vídeos.\n\n| [Skills y Claude Code](Skills%20y%20Claude%20Code/%C3%8Dndice.md) | 23 | Texto |\n| [Ingeniería inversa](Ingenier%C3%ADa%20inversa/%C3%8Dndice.md) | 6 | Texto |';
   const out = f.bumpReadmeCounts(readme, 'Ingeniería inversa');
