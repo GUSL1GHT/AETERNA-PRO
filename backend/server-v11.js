@@ -670,6 +670,7 @@ const downloadMediaFromUrl = async (sourceUrl) => {
   } catch (error) {
     await fs.promises.rm(tempDir, { recursive: true, force: true });
     const details = stringifyError(error).toLowerCase();
+    console.error('Descarga fallida:', sourceUrl, details.replace(/\s+/g, ' ').slice(-500)); // el motivo real, para el registro
     if (details.includes('impersonat') || details.includes('extract') || details.includes('unsupported url')) {
       throw new Error('La plataforma ha rechazado este enlace. Comprueba que la publicación sea pública e inténtalo de nuevo.');
     }
@@ -1444,7 +1445,12 @@ app.post('/api/save-transcript-to-github', requireGeminiSession, async (req, res
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Servidor AETERNA beta v1.2 activo en puerto ${PORT}`);
-});
+// procesar-local.js usa estas funciones en el PC sin arrancar el servidor.
+if (require.main === module) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`Servidor AETERNA beta v1.2 activo en puerto ${PORT}`);
+  });
+}
+
+module.exports = { transcribeFromUrl, fetchVideoMetadata, formatForLibrary, buildPublicGeminiError, GEMINI_API_VERSION, OWNER_GEMINI_MODELS };

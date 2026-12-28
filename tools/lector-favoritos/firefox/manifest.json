@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "AETERNA: favoritos de TikTok",
+  "version": "1.1.1",
+  "description": "Lee tus Favoritos de TikTok una vez al día y guarda la lista en tu PC. No envía nada a ningún sitio.",
+  "browser_specific_settings": {
+    "gecko": { "id": "favoritos@aeterna.local", "data_collection_permissions": { "required": ["none"] } }
+  },
+  "icons": { "48": "icono-48.png", "96": "icono-96.png", "128": "icono-128.png" },
+  "browser_action": { "default_area": "navbar", "default_title": "AETERNA: lee tus favoritos de TikTok una vez al día. Pulsa para leerlos ahora.", "default_icon": { "48": "icono-48.png", "96": "icono-96.png" } },
+  "permissions": ["alarms", "storage", "downloads", "notifications", "cookies"],
+  "background": { "scripts": ["fondo.js"] },
+  "content_scripts": [{ "matches": ["https://www.tiktok.com/*"], "js": ["favoritos.js"], "run_at": "document_idle" }]
+}

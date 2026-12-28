@@ -1,0 +1,11 @@
+{
+  "name": "aeterna-lector-favoritos",
+  "private": true,
+  "description": "Lee los Favoritos de TikTok y manda los nuevos a la cola de AETERNA",
+  "scripts": {
+    "test": "node --test logica.test.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

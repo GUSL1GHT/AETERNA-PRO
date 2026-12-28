@@ -111,6 +111,9 @@ const createJobQueue = ({ log = console } = {}) => {
         }
         let published;
         await ctx.store.commitFiles(async (read) => {
+          // El PC y Render pueden coincidir en un vídeo: si el otro ya lo ha guardado, no se duplica.
+          const actual = await read(jobPath(job.id));
+          if (actual && JSON.parse(actual.content).status === 'hecho') return [];
           published = await buildPublication({ job, raw: transcript.transcription, formatted, formatError, metadata: transcript.metadata, fallbackTitle: transcript.suggestedTitle, platform: transcript.platform, model: transcript.model, read });
           const done = {
             ...job, status: 'hecho', attempts: job.attempts + attempt + 1, updatedAt: new Date().toISOString(), error: null,
@@ -133,6 +136,10 @@ const createJobQueue = ({ log = console } = {}) => {
       ...job, status: 'error', attempts: job.attempts + RETRY_DELAYS_S.length + 1, updatedAt: new Date().toISOString(),
       error: String(ctx.publicError ? ctx.publicError(lastError) : lastError?.message || 'Error desconocido').slice(0, 300)
     };
+    try {
+      const actual = await ctx.store.getFile?.(jobPath(job.id));
+      if (actual && JSON.parse(actual.content).status === 'hecho') { active.delete(job.id); return; } // el otro (PC o Render) ya lo ha guardado
+    } catch (_) { /* si no se puede comprobar, se anota el error */ }
     try { await ctx.store.putFile(jobPath(job.id), serialize(failed), `AETERNA: error en ${job.id}`); } catch (error) { log.error?.('No se pudo guardar el error del trabajo', error.message); }
     active.delete(job.id);
   };
