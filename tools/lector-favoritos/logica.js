@@ -107,4 +107,13 @@ const decidir = (fav, registro) => {
   return { accion: 'enviar', motivo: '' };
 };
 
-module.exports = { idDeEnlace, idTrabajo, buscarCorte, registroVacio, planificar, decidir, recientes, temaDe, fechaPublicacion, MARGEN_ANTIGUOS, MAX_PRIMERA_VEZ, MAX_POR_EJECUCION };
+// Sin lista nueva en más de un día. Se avisa cuando el PC lleva casi una hora encendido viéndolo (recién encendido, Firefox aún no ha podido leer) y una vez al día.
+const HORA = 3600000;
+const avisoSinLista = ({ fecha, desde = 0, visto = 0, avisado = 0 }, ahora = Date.now()) => {
+  const edad = ahora - Date.parse(fecha);
+  const vieja = !(edad <= 24 * HORA); // sin fecha válida también cuenta
+  const racha = ahora - visto < 1.5 * HORA ? desde : ahora; // la tarea corre cada hora: un hueco mayor es que el PC ha estado apagado
+  return { vieja, desde: racha, avisar: vieja && ahora - racha >= 50 * 60000 && ahora - avisado > 24 * HORA };
+};
+
+module.exports = { avisoSinLista, idDeEnlace, idTrabajo, buscarCorte, registroVacio, planificar, decidir, recientes, temaDe, fechaPublicacion, MARGEN_ANTIGUOS, MAX_PRIMERA_VEZ, MAX_POR_EJECUCION };

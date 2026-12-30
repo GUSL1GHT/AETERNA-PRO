@@ -1,4 +1,4 @@
-// Lee tus Favoritos de TikTok, solo, una vez al día (fondo.js), o con el botón si se había parado, y guarda la lista en el PC. No envía nada a ningún sitio.
+// Lee tus Favoritos de TikTok, solo, cada 6 horas (fondo.js), o con el botón si se había parado, y guarda la lista en el PC. No envía nada a ningún sitio.
 // Usa la sesión que el usuario ya tiene abierta: no lee contraseñas ni cookies. Si TikTok pide una verificación, se para.
 (() => {
   const DIAS = 31;
@@ -23,7 +23,7 @@
     if (!e2e('favorites-item') && /número máximo de intentos|maximum number of attempts|too many attempts/i.test(document.body.innerText)) parar('TikTok ha limitado los intentos.');
   };
 
-  // conocidos: ids de la última lectura. En la diaria basta con llegar a 5 de ellos; sin ellos, se baja hasta cubrir DIAS.
+  // conocidos: ids de la última lectura. En la automática basta con llegar a 5 de ellos; sin ellos, se baja hasta cubrir DIAS.
   const SUFICIENTES = 5;
   const leer = async (conocidos) => {
     const antes = new Set(conocidos);
@@ -85,7 +85,7 @@
   };
   boton.addEventListener('click', () => lanzar([])); // a mano se lee el último mes entero
   const poner = () => { if (!boton.isConnected && document.body) document.body.append(boton); };
-  // En el día a día no se ve nada: solo aparece en la pestaña que abre la extensión, o si la lectura diaria está parada y hay que reanudarla.
+  // En el día a día no se ve nada: solo aparece en la pestaña que abre la extensión, o si la lectura automática está parada y hay que reanudarla.
   const conSesion = () => { const n = e2e('nav-profile'); return !e2e('top-login-button') && /\/@[\w.]/.test((n?.closest('a') || n?.querySelector('a'))?.getAttribute('href') || ''); };
   (async () => {
     for (let i = 0; i < 20 && !conSesion(); i++) await esperar(1000);
@@ -95,7 +95,7 @@
     if (!r?.automatica && !r?.parado) return;
     poner();
     setInterval(poner, 3000); // TikTok rehace la página al navegar
-    if (!r.automatica) { decir('reanudar la lectura diaria'); return; }
+    if (!r.automatica) { decir('reanudar la lectura automática'); return; }
     await esperar(5000);
     lanzar(r.conocidos);
   }).catch(() => {});

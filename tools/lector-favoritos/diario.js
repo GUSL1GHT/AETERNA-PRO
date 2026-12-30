@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+const { avisoSinLista } = require('./logica');
 
 const DATOS = path.join(__dirname, '..', '.dev', 'lector');
 const LOG = path.join(DATOS, 'diario.log');
@@ -44,10 +45,24 @@ const avisarProblema = (problema) => {
   fs.writeFileSync(archivo, JSON.stringify(p));
 };
 
+const vigilarLista = (fecha) => {
+  const archivo = path.join(DATOS, 'sin-lista.json');
+  let p = {};
+  try { p = JSON.parse(fs.readFileSync(archivo, 'utf8')); } catch (_) { /* primera vez */ }
+  const { vieja, desde, avisar: toca } = avisoSinLista({ ...p, fecha });
+  if (!vieja) { fs.rmSync(archivo, { force: true }); return; }
+  if (toca) {
+    log('AVISO: más de 24 horas sin lista nueva.');
+    avisar('Llevo más de 24 horas sin leer tus favoritos de TikTok. Abre Firefox unos minutos; si ya está abierto, pulsa el icono de AETERNA.');
+  }
+  fs.writeFileSync(archivo, JSON.stringify({ desde, visto: Date.now(), avisado: toca ? Date.now() : p.avisado || 0 }));
+};
+
 const main = () => {
   const lista = process.argv[2] || path.join(descargas(), 'AETERNA', 'favoritos.json');
   let marca = null;
   try { marca = JSON.parse(fs.readFileSync(lista, 'utf8')).fecha; } catch (_) { /* todavía no hay lista */ }
+  if (!process.argv[2]) vigilarLista(marca);
   const previa = fs.existsSync(MARCA) ? fs.readFileSync(MARCA, 'utf8') : '';
   let quedan = Boolean(marca) && (Boolean(process.argv[2]) || marca !== previa);
   if (quedan) log(`Lista nueva: ${lista}`);

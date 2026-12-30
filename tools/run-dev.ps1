@@ -1,3 +1,4 @@
+param([switch]$SinNavegador)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $state = Join-Path $PSScriptRoot '.dev'
@@ -14,15 +15,15 @@ $ready = $false
 for ($i = 0; $i -lt 30; $i++) {
   try { $ready = (Invoke-RestMethod 'http://127.0.0.1:3000/' -TimeoutSec 2).ok; if ($ready) { break } } catch { Start-Sleep -Milliseconds 500 }
 }
-if (-not $ready) { throw 'La API no respondió. Consulta tools/.dev/api-error.log.' }
+if (-not $ready) { throw 'La API no responde. Consulta tools/.dev/api-error.log.' }
 $env:UI_PORT = '8080'
 $ui = Start-Process -FilePath $node -ArgumentList (Join-Path $PSScriptRoot 'static-server.js') -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $state 'ui.log') -RedirectStandardError (Join-Path $state 'ui-error.log')
 Set-Content (Join-Path $state 'ui.pid') $ui.Id
 for ($i = 0; $i -lt 30; $i++) {
-  try { $response = Invoke-WebRequest 'http://127.0.0.1:8080/' -TimeoutSec 2; if ($response.StatusCode -eq 200) { break } } catch { Start-Sleep -Milliseconds 500 }
+  try { $response = Invoke-WebRequest 'http://127.0.0.1:8080/' -TimeoutSec 2 -UseBasicParsing; if ($response.StatusCode -eq 200) { break } } catch { Start-Sleep -Milliseconds 500 }
 }
-if ($response.StatusCode -ne 200) { throw 'La UI no respondió. Consulta tools/.dev/ui-error.log.' }
+if ($response.StatusCode -ne 200) { throw 'La UI no responde. Consulta tools/.dev/ui-error.log.' }
 Write-Output 'API OK / UI OK / listo para probar'
 Write-Output 'API: http://127.0.0.1:3000/'
 Write-Output 'UI: http://127.0.0.1:8080/'
-Start-Process 'http://127.0.0.1:8080/'
+if (-not $SinNavegador) { Start-Process 'http://127.0.0.1:8080/' }

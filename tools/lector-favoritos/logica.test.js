@@ -127,3 +127,16 @@ test('temas: pasa lo de sus secciones y se aparta el resto', () => {
   assert.equal(tema('Ahorra dinero en comida'), null);
   assert.equal(tema('Qué rico creado por X con la música Windows'), null);
 });
+
+test('aviso si pasan más de 24 horas sin lista nueva', () => {
+  const h = 3600000, ahora = 1e12, hace = (n) => new Date(ahora - n * h).toISOString();
+  const avisa = (d) => l.avisoSinLista(d, ahora).avisar;
+  const seguido = { desde: ahora - h, visto: ahora - h };
+  assert.equal(l.avisoSinLista({ fecha: hace(23), ...seguido }, ahora).vieja, false);
+  assert.equal(avisa({ fecha: hace(25) }), false, 'primera vez que se ve');
+  assert.equal(avisa({ fecha: hace(25), ...seguido }), true);
+  assert.equal(avisa({ fecha: hace(48), desde: ahora - h / 6, visto: ahora - h / 6 }), false, 'PC encendido hace 10 minutos');
+  assert.equal(avisa({ fecha: hace(48), desde: ahora - 20 * h, visto: ahora - 9 * h }), false, 'el PC ha estado apagado entre medias');
+  assert.equal(avisa({ fecha: hace(30), ...seguido, avisado: ahora - 5 * h }), false, 'una vez al día');
+  assert.equal(avisa({ fecha: null, ...seguido }), true, 'sin lista');
+});

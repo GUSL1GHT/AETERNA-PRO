@@ -15,7 +15,7 @@ Aplicación web y PWA para transcribir enlaces de vídeos o publicaciones y, opc
 1. Instalar Node.js 22 o superior y las dependencias de la raíz y de `backend/` (`npm install` en ambas carpetas). Ejecutar `npm run build` en la raíz tras cambiar la interfaz.
 2. Abrir la interfaz y pulsar **Conectar Gemini** para introducir la clave propia. Para iniciar sesión con GitHub se requieren `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` y una GitHub App instalada solo en `AETERNA-TRANSCRIPTS` con permiso Contents de escritura.
 3. Ejecutar `tools/run-dev.ps1`. Abre la web en `http://127.0.0.1:8080/` y la API en `http://127.0.0.1:3000/`.
-4. Consultar `tools/check-dev.ps1` y detener con `tools/stop-dev.ps1`.
+4. Comprobar con `tools/check-dev.ps1`: arranca lo que falte, abre la web en un Chrome oculto, pulsa los botones con datos DEMO y termina en `TODO BIEN` o `HAY FALLOS`. Necesita Chrome y `npm install` en `tools/lector-favoritos`. Detener con `tools/stop-dev.ps1`.
 
 No se guardan credenciales en el repositorio. Cada usuario externo necesita su propia clave de Gemini para transcribir. La clave introducida se envía al backend por HTTPS y queda en una sesión cifrada del navegador que sobrevive a reinicios de Render durante un máximo de 90 días. La `GEMINI_API_KEY` ya configurada en Render solo se usa para la cuenta GUSL1GHT tras verificar su sesión de GitHub; otras cuentas nunca acceden a esa cuota. Cada persona instala la GitHub App únicamente en los repositorios que elija.
 
